@@ -1125,7 +1125,17 @@ var ROOM_NAMES = {'1층':'1층 위드책쾌','2층':'2층 프리미엄'};
 function openDay(ds){
   if(selDate === ds){ closeDay(); return; }
   selDate = ds; render();
+  drawDayPanel(ds);
+}
 
+// ── 그날 패널 그리기 (2026-11-29 에 openDay 에서 떼어냄) ──────────────────────
+// 🔴 예전엔 이 코드가 openDay 안에만 있어서 **날짜를 누를 때만** 그려졌다.
+//    그래서 수정이나 취소를 해도 render() 는 달력 격자만 새로 그리고,
+//    열려 있는 그날 패널은 **옛 내용 그대로** 남았다.
+//    kims: *"수정 하고 나왔는데도 이렇게 뜨지?"*
+//    → 장부에는 이미 바뀌어 있었다. 화면만 안 따라온 것이다.
+//    떼어내서 수정·취소 뒤에도 다시 부를 수 있게 한다.
+function drawDayPanel(ds){
   var dt = new Date(ds + 'T00:00:00');
   var html = '<div class="day-h1">' + (dt.getMonth()+1) + '월 ' + dt.getDate() + '일</div>'
            + '<div class="day-h2">' + yr + '년 ' + DOW[dt.getDay()] + '요일'
@@ -1168,6 +1178,11 @@ function closeDay(){
   selDate = null;
   document.getElementById('day-panel').classList.remove('open');
   render();
+}
+
+// 그날 패널이 열려 있으면 다시 그린다 — 수정·취소 뒤에 부른다 (2026-11-29)
+function refreshDayPanel(){
+  if(selDate) drawDayPanel(selDate);
 }
 
 function renderStats(){
@@ -1379,7 +1394,7 @@ function saveBooking(){
       memo:'',userMemo:document.getElementById('a-memo').value.trim()};
     data.push(newItem); savedItem=newItem;
   }
-  save(); if(savedItem) upsertOne(savedItem); closeOv('ov-add'); render();
+  save(); if(savedItem) upsertOne(savedItem); closeOv('ov-add'); render(); refreshDayPanel();
 }
 
 // ── 차단 ──────────────────────────────────────────────────────────────────────
@@ -1446,6 +1461,7 @@ function cancelBook(id){
     upsertOne(b);
     closeOv('ov-det');
     render();
+    refreshDayPanel();          // 그날 패널도 같이 — 안 그러면 취소한 예약이 그대로 보인다
     try{ renderStats(); }catch(e){}
     // 취소하면 그 날이 비므로 OTA 쪽도 풀어야 한다 → iCal 을 바로 올린다
     try{ syncToGist(true); }catch(e){}
