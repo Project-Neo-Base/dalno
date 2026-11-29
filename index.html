@@ -736,7 +736,7 @@ textarea.fi{ resize:none; min-height:50px; }
 <!-- 삭제 확인 모달 -->
 <div id="confirm-modal">
   <div class="confirm-box">
-    <div class="confirm-msg">정말로 삭제할까요?</div>
+    <div class="confirm-msg" id="confirm-msg">정말로 삭제할까요?</div>
     <div class="confirm-btns">
       <button class="confirm-no"  onclick="closeConfirm()">아니오</button>
       <button class="confirm-yes" id="confirm-yes-btn">예</button>
@@ -1334,10 +1334,13 @@ function openDet(id){
         + '<textarea class="fi" id="m-'+b.id+'" placeholder="추가할 내용...">'+(b.userMemo||'')+'</textarea>'
         + '</div>'
         + '<div class="det-btns">'
-        + (b.channel==='부킹닷컴'||b.channel==='에어비앤비'
-            ? '<button class="btn-edit" onclick="openEdit(\''+b.id+'\')">수정</button>'
-            : '<button class="btn-del" onclick="delBook(\''+b.id+'\')">삭제</button>'
-            + '<button class="btn-edit" onclick="openEdit(\''+b.id+'\')">수정</button>')
+        // 2026-11-29: [삭제] → [취소] 로 바꿨다. 모든 채널에 똑같이 보인다.
+        //   삭제는 이제 쓸 데가 거의 없다 — 지워도 네이버·부킹 목록에 살아 있으면
+        //   다음 대조가 「장부에 없음」으로 보고 **자동으로 되살린다.**
+        //   실제로 필요한 동작은 「취소로 표시」이고, 그게 없어서 닷새가 샜다.
+        //   (행을 진짜 지워야 할 일은 드물다 — 그때는 사람이 따로 처리한다)
+        + '<button class="btn-del" onclick="cancelBook(\''+b.id+'\')">취소</button>'
+        + '<button class="btn-edit" onclick="openEdit(\''+b.id+'\')">수정</button>'
         + '<button class="btn-save" onclick="saveMemo(\''+b.id+'\')">정보추가</button>'
         + '</div>'
         + '</div>';
@@ -1408,11 +1411,44 @@ function saveMemo(id){
   save(); if(item) upsertOne(item); alert('저장됐습니다.');
 }
 function delBook(id){
+  var msg = document.getElementById('confirm-msg');
+  if(msg) msg.textContent = '정말로 삭제할까요?';
   document.getElementById('confirm-modal').classList.add('open');
   document.getElementById('confirm-yes-btn').onclick = function(){
     closeConfirm();
     data = data.filter(function(x){ return x.id !== id; });
     save(); deleteOne(id); closeOv('ov-det'); render();
+  };
+}
+
+// ── 예약 취소 (2026-11-29 신설) ───────────────────────────────────────────────
+// 🔴 취소는 **지우는 게 아니라 상태만 바꾼다.**
+//    · 지우면 다음 대조가 다시 넣는다 — 네이버·부킹 목록에 살아 있으면 「장부에 없음」이 되어
+//      자동 투입이 몇 시간 뒤 되살린다. (삭제를 OTA 건에서 막아둔 이유와 같다)
+//    · 지우면 금액·수수료·예약번호가 사라져 정산 때 못 찾는다.
+//    · status=cancelled 면 달력에서 빠지고(render 가 건너뜀) iCal 에서도 빠져
+//      **그 날이 다시 팔린다.** 기록은 남는다.
+// 왜 만들었나: 취소 반영이 사람(클로드)에게만 묶여 있어서, 11/24 부킹 취소가
+//    **닷새 방치**됐다. 그 사이 토요일 2층이 장부상 막혀 있었다.
+function cancelBook(id){
+  var b = null;
+  for(var i=0;i<data.length;i++) if(data[i].id===id){ b=data[i]; break; }
+  if(!b) return;
+  if(b.status === 'cancelled'){ alert('이미 취소된 예약입니다.'); return; }
+  var msg = document.getElementById('confirm-msg');
+  if(msg) msg.textContent = '이 예약을 취소로 바꿀까요? (기록은 남고 달력에서만 빠집니다)';
+  document.getElementById('confirm-modal').classList.add('open');
+  document.getElementById('confirm-yes-btn').onclick = function(){
+    closeConfirm();
+    b.status = 'cancelled';
+    b.cancelledAt = new Date().toISOString();
+    save();
+    upsertOne(b);
+    closeOv('ov-det');
+    render();
+    try{ renderStats(); }catch(e){}
+    // 취소하면 그 날이 비므로 OTA 쪽도 풀어야 한다 → iCal 을 바로 올린다
+    try{ syncToGist(true); }catch(e){}
   };
 }
 function closeConfirm(){
