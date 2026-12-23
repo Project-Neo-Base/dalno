@@ -580,6 +580,38 @@ textarea.fi{ resize:none; min-height:50px; }
 </head>
 <body>
 
+<!-- ══ 로그인 화면 (2026-12-23 신설) ════════════════════════════════════════
+     이 화면을 통과하기 전에는 달력을 그리지도, 예약을 불러오지도 않는다.
+     기본은 구글 로그인.
+     주소 끝에 ?pw=1 을 붙이면 이메일·비밀번호 칸이 나온다 — 구글이 막혔을 때
+     들어올 뒷문이다. 평소에는 보이지 않으니 헷갈릴 일이 없다.          -->
+<div id="lg-wrap" style="position:fixed;inset:0;z-index:99999;background:#f4f1ea;display:flex;align-items:center;justify-content:center;padding:24px;">
+  <div style="width:100%;max-width:330px;text-align:center;">
+    <div style="font-size:19px;font-weight:700;color:#2d5016;">한옥스테이 달과노니는집</div>
+    <div style="font-size:12px;color:#8a8a7a;margin:4px 0 28px;">예약 장부</div>
+
+    <button id="lg-google" onclick="lgGoogle()"
+      style="width:100%;padding:14px;border:1px solid #d6d2c4;border-radius:10px;background:#fff;font-size:15px;font-weight:600;color:#333;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;">
+      <span style="font-size:17px;font-weight:700;color:#4285f4;">G</span> 구글로 들어가기
+    </button>
+
+    <div id="lg-pwbox" style="display:none;margin-top:18px;">
+      <input id="lg-email" type="email" autocomplete="username" placeholder="이메일"
+        onkeydown="if(event.key==='Enter')lgSubmit()"
+        style="width:100%;box-sizing:border-box;padding:13px 14px;margin-bottom:8px;border:1px solid #d6d2c4;border-radius:10px;font-size:15px;background:#fff;">
+      <input id="lg-pw" type="password" autocomplete="current-password" placeholder="비밀번호"
+        onkeydown="if(event.key==='Enter')lgSubmit()"
+        style="width:100%;box-sizing:border-box;padding:13px 14px;margin-bottom:12px;border:1px solid #d6d2c4;border-radius:10px;font-size:15px;background:#fff;">
+      <button id="lg-btn" onclick="lgSubmit()"
+        style="width:100%;padding:13px;border:0;border-radius:10px;background:#2d5016;color:#fff;font-size:15px;font-weight:600;cursor:pointer;">들어가기</button>
+      <button onclick="lgMagic()"
+        style="width:100%;padding:11px;margin-top:6px;border:0;border-radius:10px;background:transparent;color:#5a9030;font-size:13px;cursor:pointer;">비밀번호 대신 메일로 받기</button>
+    </div>
+
+    <div id="lg-msg" style="min-height:22px;margin-top:14px;font-size:13px;line-height:1.5;color:#b23b3b;"></div>
+  </div>
+</div>
+
 <header>
   <div class="hd-row">
     <div class="hd-title">
@@ -666,6 +698,13 @@ textarea.fi{ resize:none; min-height:50px; }
     <div class="sh-head">
       <div class="sh-title">⚙ 설정</div>
       <button class="sh-close" onclick="closeOv('ov-cfg')">✕</button>
+    </div>
+    <div class="cfg-section">
+      <div class="cfg-lbl">계정</div>
+      <div class="cfg-url-row">
+        <span id="cfg-who" style="flex:1;font-size:12px;color:#8a8a7a;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+        <button class="cfg-file-btn" onclick="lgLogout()" style="white-space:nowrap">로그아웃</button>
+      </div>
     </div>
     <div class="cfg-section">
       <div class="cfg-lbl">iCal 가져오기</div>
@@ -933,25 +972,181 @@ function fromRow(r){
     cancelledAt:r.cancelled_at||null,
     refundAmount:r.refund_amount||''};
 }
+// ══ 로그인 (2026-12-23 신설) ══════════════════════════════════════════════════
+// 왜 만들었나: 주소만 알면 누구나 손님 이름·전화번호를 볼 수 있었다 (12-19 확인, 277건).
+//   공개된 anon 키 자체는 원래 웹페이지에 넣으라고 만든 공개용이라 문제가 아니다.
+//   진짜 구멍은 Supabase 쪽 문지기(RLS)가 꺼져 있어 그 키로 전부 읽고 쓸 수 있었던 것이다.
+// 어떻게: 로그인해서 받은 증표(access_token)를 Authorization 에 쓴다.
+//   apikey 칸에는 anon 키가 그대로 있어야 한다 — Supabase 가 요구한다.
+//
+// ★ 순서 — 앱을 먼저 고쳐 배포하고 로그인되는 걸 확인한 뒤에 RLS 를 켠다.
+//   거꾸로 하면 앱이 그대로 캄캄해지고 되돌릴 동안 장부를 못 본다.
+// ★ RLS 규칙은 「로그인한 사람」이 아니라 「대표님 계정」으로 좁혀야 한다.
+//   구글 로그인은 아무 구글 계정이나 새 사용자로 만들어 주기 때문에,
+//   authenticated 로만 열면 로그인을 붙여 놓고도 아무나 들어온다.
+var AUTH = {token:'', refresh:'', exp:0, email:''};
+try{ var _a=JSON.parse(localStorage.getItem('dalno_auth')||'{}');
+  AUTH.token=_a.token||''; AUTH.refresh=_a.refresh||''; AUTH.exp=_a.exp||0; AUTH.email=_a.email||'';
+}catch(e){}
+
+function authSave(){ try{ localStorage.setItem('dalno_auth',JSON.stringify(AUTH)); }catch(e){} }
+function authSet(j, fallbackEmail){
+  if(!j || !j.access_token) return false;
+  AUTH.token   = j.access_token;
+  AUTH.refresh = j.refresh_token || AUTH.refresh || '';
+  AUTH.exp     = Math.floor(Date.now()/1000) + (parseInt(j.expires_in,10) || 3600);
+  AUTH.email   = (j.user && j.user.email) || fallbackEmail || AUTH.email || '';
+  authSave(); return true;
+}
+function authClear(){
+  AUTH = {token:'',refresh:'',exp:0,email:''};
+  try{ localStorage.removeItem('dalno_auth');
+       localStorage.removeItem('dalno_v1');   // 손님 정보가 기기에 남지 않게 같이 지운다
+  }catch(e){}
+}
+function authLive(){ return !!AUTH.token && AUTH.exp > (Date.now()/1000 + 60); }
+
+// 구글에서 돌아올 때 증표가 주소 뒤 # 에 붙어 온다. 챙긴 뒤 주소를 깨끗이 지운다
+// (안 지우면 증표가 주소창·방문기록에 남는다)
+function authFromHash(){
+  var h = location.hash || '';
+  if(h.indexOf('access_token=') < 0){
+    if(h.indexOf('error') >= 0){
+      var ed = decodeURIComponent((h.match(/error_description=([^&]*)/)||[])[1]||'').replace(/\+/g,' ');
+      try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+      return {err: ed || '구글 로그인이 취소됐습니다'};
+    }
+    return null;
+  }
+  var p = {};
+  h.replace(/^#/,'').split('&').forEach(function(kv){
+    var i = kv.indexOf('='); if(i>0) p[kv.slice(0,i)] = decodeURIComponent(kv.slice(i+1));
+  });
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  return authSet(p) ? {ok:true} : {err:'증표를 받지 못했습니다'};
+}
+
+function authRenew(cb){
+  if(!AUTH.refresh){ cb(false); return; }
+  fetch(SUPA_URL+'/auth/v1/token?grant_type=refresh_token',{
+    method:'POST', headers:{'apikey':SUPA_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({refresh_token:AUTH.refresh})
+  }).then(function(r){ return r.ok ? r.json() : null; })
+   .then(function(j){ cb(authSet(j)); })
+   .catch(function(){ cb(false); });
+}
+
+// 증표가 죽었다 — 장부를 닫고 로그인 화면으로 되돌린다
+function authKick(why){
+  authClear();
+  data = [];
+  lgShow(why || '다시 로그인해 주세요');
+}
+
 function supaH(){
-  return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'};
+  return {'apikey':SUPA_KEY,'Authorization':'Bearer '+AUTH.token,'Content-Type':'application/json'};
+}
+
+// ── 로그인 화면 ──────────────────────────────────────────────────────────────
+function lgShow(msg){
+  var w=document.getElementById('lg-wrap'); if(w) w.style.display='flex';
+  var m=document.getElementById('lg-msg'); if(m){ m.style.color='#b23b3b'; m.textContent = msg||''; }
+  var p=document.getElementById('lg-pw'); if(p) p.value='';
+}
+function lgHide(){ var w=document.getElementById('lg-wrap'); if(w) w.style.display='none'; }
+function lgGoogle(){
+  var back = location.origin + location.pathname;
+  location.href = SUPA_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back);
+}
+function lgSubmit(){
+  var e=document.getElementById('lg-email'), p=document.getElementById('lg-pw');
+  var b=document.getElementById('lg-btn'), m=document.getElementById('lg-msg');
+  var email=((e&&e.value)||'').trim(), pw=((p&&p.value)||'');
+  if(!email||!pw){ if(m) m.textContent='이메일과 비밀번호를 넣어 주세요'; return; }
+  if(b){ b.disabled=true; b.textContent='확인 중...'; }
+  if(m) m.textContent='';
+  fetch(SUPA_URL+'/auth/v1/token?grant_type=password',{
+    method:'POST', headers:{'apikey':SUPA_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({email:email,password:pw})
+  }).then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
+   .then(function(res){
+     if(b){ b.disabled=false; b.textContent='들어가기'; }
+     if(res.ok && authSet(res.j, email)){
+       if(p) p.value=''; lgHide(); if(window.dalnoBoot) window.dalnoBoot();
+     } else {
+       if(m) m.textContent = (res.j && (res.j.error_description||res.j.msg||res.j.message)) || '로그인하지 못했습니다';
+       if(p) p.value='';
+     }
+   })
+   .catch(function(){
+     if(b){ b.disabled=false; b.textContent='들어가기'; }
+     if(m) m.textContent='연결하지 못했습니다. 인터넷을 확인해 주세요';
+   });
+}
+// 비밀번호 대신 메일 링크로 (구글 설정이 번거로울 때 쓰는 길)
+function lgMagic(){
+  var e=document.getElementById('lg-email'), m=document.getElementById('lg-msg');
+  var email=((e&&e.value)||'').trim();
+  if(!email){ if(m) m.textContent='이메일을 먼저 넣어 주세요'; return; }
+  fetch(SUPA_URL+'/auth/v1/otp',{
+    method:'POST', headers:{'apikey':SUPA_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({email:email, create_user:false})
+  }).then(function(r){
+    if(m){ m.style.color = r.ok ? '#5a9030' : '#b23b3b';
+           m.textContent = r.ok ? '메일을 보냈습니다. 메일 속 링크를 눌러 주세요'
+                                : '메일을 보내지 못했습니다'; }
+  }).catch(function(){ if(m) m.textContent='메일을 보내지 못했습니다'; });
+}
+function lgLogout(){
+  if(!confirm('로그아웃하시겠습니까?\n이 기기에 저장해 둔 예약 내용도 함께 지웁니다.')) return;
+  authClear();
+  location.reload();
+}
+
+// ── 장부 읽고 쓰기 ────────────────────────────────────────────────────────────
+// ⚠️ 쓰기가 실패하면 반드시 소리를 낸다. 예전엔 .catch(function(){}) 로 삼켜서
+//    화면에는 저장된 것처럼 보이는데 장부엔 안 들어가는 일이 생길 수 있었다.
+function supaFail(status, what){
+  if(status===401 || status===403){
+    authKick('로그인이 만료됐습니다. 다시 들어와 주세요');
+    return;
+  }
+  alert('⚠️ ' + what + ' 저장하지 못했습니다 (코드 ' + status + ')\n\n'
+      + '화면에는 보여도 장부에는 안 들어갔습니다.\n새로고침한 뒤 다시 해 주세요.');
 }
 function upsertOne(b){
   fetch(SUPA_URL+'/rest/v1/bookings',{
     method:'POST',
     headers:Object.assign({},supaH(),{'Prefer':'resolution=merge-duplicates'}),
     body:JSON.stringify([toRow(b)])
-  }).catch(function(){});
+  }).then(function(r){ if(!r.ok) supaFail(r.status,'예약을'); })
+   .catch(function(){ alert('⚠️ 예약을 저장하지 못했습니다 (연결 끊김)\n\n장부에는 안 들어갔습니다.'); });
 }
 function deleteOne(id){
   fetch(SUPA_URL+'/rest/v1/bookings?id=eq.'+id,{
     method:'DELETE', headers:supaH()
-  }).catch(function(){});
+  }).then(function(r){ if(!r.ok) supaFail(r.status,'삭제를'); })
+   .catch(function(){ alert('⚠️ 삭제하지 못했습니다 (연결 끊김)'); });
 }
-function loadFromSupabase(cb){
+function loadFromSupabase(cb, _retried){
   fetch(SUPA_URL+'/rest/v1/bookings?select=*&order=checkin',{headers:supaH()})
-  .then(function(r){ return r.json(); })
+  .then(function(r){
+    // 증표가 만료됐으면 조용히 새로 받아 한 번만 다시 시도한다
+    if(r.status===401 || r.status===403){
+      if(!_retried){
+        authRenew(function(ok){
+          if(ok) loadFromSupabase(cb, true);
+          else { authKick('로그인이 만료됐습니다. 다시 들어와 주세요'); if(cb) cb(); }
+        });
+      } else {
+        authKick('로그인이 만료됐습니다. 다시 들어와 주세요'); if(cb) cb();
+      }
+      return null;
+    }
+    return r.json();
+  })
   .then(function(rows){
+    if(rows===null) return;            // 위에서 이미 처리했다
     if(Array.isArray(rows)){
       data = rows.map(fromRow);
       try{ localStorage.setItem('dalno_v1',JSON.stringify(data)); }catch(e){}
@@ -2241,10 +2436,47 @@ function fmtD(d){
       loadFromSupabase(function(){ render(); renderStats(); });
     }, 30000);
   }
-  if(document.readyState==='loading'){
-    window.addEventListener('DOMContentLoaded', init);
-  } else {
+
+  // ══ 로그인 문 (2026-12-23 신설) ═══════════════════════════════════════════
+  // 통과하기 전에는 init() 을 부르지 않는다 — 달력도 안 그리고 예약도 안 불러온다.
+  // 기기에 남은 캐시(dalno_v1)만으로 화면이 그려지는 일을 막는 것이 핵심이다.
+  window.dalnoBoot = function(){
+    if(window.__dalnoBooted) return;          // 두 번 부르지 않게
+    window.__dalnoBooted = true;
+    var who = document.getElementById('cfg-who');
+    if(who) who.textContent = AUTH.email || '로그인됨';
     init();
+  };
+
+  function gate(){
+    // 주소 끝에 ?pw=1 이 붙어 있으면 이메일·비밀번호 칸을 보여 준다 (뒷문)
+    if(location.search.indexOf('pw=1') >= 0){
+      var box = document.getElementById('lg-pwbox');
+      if(box) box.style.display = 'block';
+    }
+    // ① 구글에서 막 돌아왔는가
+    var back = authFromHash();
+    if(back && back.err){ lgShow(back.err); return; }
+    if(back && back.ok){  lgHide(); window.dalnoBoot(); return; }
+    // ② 저장된 증표가 아직 살아 있는가
+    if(authLive()){ lgHide(); window.dalnoBoot(); return; }
+    // ③ 만료됐어도 갱신표가 있으면 조용히 되살린다
+    if(AUTH.refresh){
+      lgShow('');
+      authRenew(function(ok){
+        if(ok){ lgHide(); window.dalnoBoot(); }
+        else  { authClear(); lgShow('다시 로그인해 주세요'); }
+      });
+      return;
+    }
+    // ④ 아무것도 없다 — 로그인 화면
+    lgShow('');
+  }
+
+  if(document.readyState==='loading'){
+    window.addEventListener('DOMContentLoaded', gate);
+  } else {
+    gate();
   }
 })();
 </script>
