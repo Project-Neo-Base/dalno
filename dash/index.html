@@ -97,11 +97,11 @@ function fmt(iso){
   return (d.getMonth()+1)+'월 '+d.getDate()+'일 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
 }
 // one request with the stored login; renews the login once if it has run out
-function call(method, path, body, cb, retried){
+function call(method, path, body, cb, retried, prefer){
   var o = {method: method, headers: supaH(), cache: 'no-store'};
-  if(body){ o.body = JSON.stringify(body); o.headers['Prefer'] = 'return=minimal'; }
+  if(body){ o.body = JSON.stringify(body); o.headers['Prefer'] = prefer || 'return=minimal'; }
   fetch(SUPA_URL + path, o).then(function(r){
-    if(r.status === 401 && !retried){ authRenew(function(ok){ ok ? call(method, path, body, cb, true) : cb(401, null); }); return; }
+    if(r.status === 401 && !retried){ authRenew(function(ok){ ok ? call(method, path, body, cb, true, prefer) : cb(401, null); }); return; }
     if(!r.ok){ cb(r.status, null); return; }
     if(method === 'GET') r.json().then(function(j){ cb(200, j); }); else cb(r.status, null);
   }).catch(function(){ cb(0, null); });
@@ -120,6 +120,18 @@ function load(retried, after){
     if(!rows.length){ note('이 구글 계정으로는 볼 수 없습니다.' + (AUTH.email ? ' (' + AUTH.email + ')' : '')); document.getElementById('btn').style.display='block'; return; }
     show(rows[0]); if(after) after(true);
   }, retried);
+}
+// The screen inside the frame calls these two: read the answers, and leave one.
+function dashAnswers(cb){
+  call('GET', '/rest/v1/dash_answers?select=item_id,answer,answered_at', null, function(st, rows){ cb(st === 200 ? rows : []); });
+}
+function dashAnswer(id, title, answer, cb){
+  call('POST', '/rest/v1/dash_answers?on_conflict=item_id', [{item_id: String(id), title: String(title || '').slice(0, 200), answer: String(answer).slice(0, 300)}], function(st){
+    if(st < 200 || st > 299){ cb(false, st); return; }
+    cb(true, st);
+    // tell the filling computer, so the answer also lands in the vault record
+    call('PATCH', '/rest/v1/dash_refresh?id=eq.1', {requested_at: new Date().toISOString()}, function(){});
+  }, false, 'resolution=merge-duplicates,return=minimal');
 }
 function setMsg(t){ document.getElementById('when').textContent = t; }
 function doneUpdate(){ BUSY = false; var b = document.getElementById('upd'); b.disabled = false; b.textContent = '업데이트'; }
