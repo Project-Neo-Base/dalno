@@ -15,10 +15,16 @@
   .msg{min-height:20px;margin-top:14px;font-size:13px;color:#F0825C;line-height:1.5}
   .hint{margin-top:16px;font-size:12px;color:#7C7872;line-height:1.6}
   a{color:#E9E4DC}
+  #bar{display:none;position:fixed;top:0;left:0;right:0;height:36px;box-sizing:border-box;padding:0 12px;background:#111113;border-bottom:1px solid #2A2A2D;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#7C7872;z-index:5}
+  #bar button{width:auto;padding:5px 14px;font-size:12.5px;border-radius:8px}
+  #bar button[disabled]{background:#3A3A3E;color:#B9B4AC;cursor:default}
+  #fr{display:none;position:fixed;top:36px;left:0;width:100%;height:calc(100% - 36px);border:0;background:#0B0B0C}
 </style>
 </head>
 <body>
-<div class="wrap"><div class="card">
+<div id="bar"><span id="when"></span><button id="upd" onclick="askUpdate()">업데이트</button></div>
+<iframe id="fr" title="대시보드"></iframe>
+<div class="wrap" id="gw"><div class="card">
   <h1>K-House 대시보드</h1>
   <p class="sub" id="sub">여는 중입니다…</p>
   <button id="btn" style="display:none" onclick="lgGoogle()">구글로 로그인</button>
@@ -85,19 +91,57 @@ function note(msg){
   document.getElementById('sub').textContent = '';
   document.getElementById('msg').textContent = msg;
 }
-function load(retried){
-  fetch(SUPA_URL+'/rest/v1/dash_pages?id=eq.main&select=html', {headers: supaH(), cache:'no-store'})
-    .then(function(r){
-      if(r.status === 401 && !retried){ authRenew(function(ok){ ok ? load(true) : gate('다시 로그인해 주세요'); }); return null; }
-      if(!r.ok){ gate(r.status === 401 ? '다시 로그인해 주세요' : '화면을 읽지 못했습니다 (' + r.status + ')'); return null; }
-      return r.json();
-    })
-    .then(function(rows){
-      if(rows === null || rows === undefined) return;
-      if(!rows.length){ note('이 구글 계정으로는 볼 수 없습니다.' + (AUTH.email ? ' (' + AUTH.email + ')' : '')); document.getElementById('btn').style.display='block'; return; }
-      document.open(); document.write(rows[0].html); document.close();
-    })
-    .catch(function(){ gate('인터넷 연결을 확인해 주세요'); });
+var LAST = 0, BUSY = false;
+function fmt(iso){
+  var d = new Date(iso); if(isNaN(d)) return '';
+  return (d.getMonth()+1)+'월 '+d.getDate()+'일 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+}
+// one request with the stored login; renews the login once if it has run out
+function call(method, path, body, cb, retried){
+  var o = {method: method, headers: supaH(), cache: 'no-store'};
+  if(body){ o.body = JSON.stringify(body); o.headers['Prefer'] = 'return=minimal'; }
+  fetch(SUPA_URL + path, o).then(function(r){
+    if(r.status === 401 && !retried){ authRenew(function(ok){ ok ? call(method, path, body, cb, true) : cb(401, null); }); return; }
+    if(!r.ok){ cb(r.status, null); return; }
+    if(method === 'GET') r.json().then(function(j){ cb(200, j); }); else cb(r.status, null);
+  }).catch(function(){ cb(0, null); });
+}
+function show(row){
+  LAST = Date.parse(row.updated_at) || 0;
+  document.getElementById('gw').style.display = 'none';
+  document.getElementById('bar').style.display = 'flex';
+  var f = document.getElementById('fr'); f.style.display = 'block'; f.srcdoc = row.html;
+  document.getElementById('when').textContent = '채운 시각 ' + fmt(row.updated_at);
+}
+function load(retried, after){
+  call('GET', '/rest/v1/dash_pages?id=eq.main&select=html,updated_at', null, function(st, rows){
+    if(st === 401){ if(LAST){ location.reload(); } else { gate('다시 로그인해 주세요'); } return; }
+    if(st !== 200){ if(LAST){ setMsg('읽지 못했습니다 (' + st + ')'); } else { gate(st ? '화면을 읽지 못했습니다 (' + st + ')' : '인터넷 연결을 확인해 주세요'); } if(after) after(false); return; }
+    if(!rows.length){ note('이 구글 계정으로는 볼 수 없습니다.' + (AUTH.email ? ' (' + AUTH.email + ')' : '')); document.getElementById('btn').style.display='block'; return; }
+    show(rows[0]); if(after) after(true);
+  }, retried);
+}
+function setMsg(t){ document.getElementById('when').textContent = t; }
+function doneUpdate(){ BUSY = false; var b = document.getElementById('upd'); b.disabled = false; b.textContent = '업데이트'; }
+// The button leaves a mark in the ledger; the filling computer sees it and fills the screen again.
+function askUpdate(){
+  if(BUSY) return; BUSY = true;
+  var b = document.getElementById('upd'); b.disabled = true; b.textContent = '채우는 중…';
+  var before = LAST, t0 = Date.now();
+  call('PATCH', '/rest/v1/dash_refresh?id=eq.1', {requested_at: new Date().toISOString()}, function(st){
+    if(st === 401){ location.reload(); return; }
+    if(st < 200 || st > 299){ setMsg('업데이트를 알리지 못했습니다 (' + st + ')'); doneUpdate(); return; }
+    setMsg('신탑에 알렸습니다. 채우는 중…');
+    (function wait(){
+      if(Date.now() - t0 > 150000){ setMsg('신탑이 2분 넘게 답하지 않습니다. 신탑이 켜져 있는지 봐 주세요.'); doneUpdate(); return; }
+      setTimeout(function(){
+        call('GET', '/rest/v1/dash_pages?id=eq.main&select=updated_at', null, function(s2, rows){
+          var u = (s2 === 200 && rows.length) ? (Date.parse(rows[0].updated_at) || 0) : 0;
+          if(u > before){ load(false, function(){ doneUpdate(); }); } else wait();
+        });
+      }, 4000);
+    })();
+  });
 }
 (function(){
   var h = authFromHash();
