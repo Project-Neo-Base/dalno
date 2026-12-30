@@ -631,8 +631,8 @@ textarea.fi{ resize:none; min-height:50px; }
 <div class="legend">
   <div class="leg"><div class="leg-dot" style="background:#016030"></div>네이버</div>
   <div class="leg"><div class="leg-dot" style="background:#0f3070"></div>부킹닷컴</div>
-  <div class="leg"><div class="leg-dot" style="background:#821a2c"></div>에어비앤비</div>
   <div class="leg"><div class="leg-dot" style="background:#573e00"></div>이체</div>
+  <div class="leg"><div class="leg-dot" style="background:#0b5a63"></div>온다</div>
   <div class="leg"><div class="leg-dot" style="background:#363636"></div>차단</div>
 </div>
 
@@ -816,6 +816,7 @@ textarea.fi{ resize:none; min-height:50px; }
       <label class="fl"><span class="req">*</span> 예약 채널</label>
       <div class="segs">
         <button class="seg on" data-g="ch" data-v="네이버" onclick="pickSeg(this);previewBar()">네이버</button>
+        <button class="seg"    data-g="ch" data-v="온다"   onclick="pickSeg(this);previewBar()">온다</button>
         <button class="seg"    data-g="ch" data-v="이체"   onclick="pickSeg(this);previewBar()">이체 (직접예약)</button>
       </div>
     </div>
@@ -932,9 +933,9 @@ var HOLIDAYS = {
 // ── 채널 설정 ─────────────────────────────────────────────────────────────────
 var CH_COLOR = {
   '네이버':'#016030','부킹닷컴':'#0f3070',
-  '에어비앤비':'#821a2c','이체':'#573e00','block':'#363636'
+  '에어비앤비':'#821a2c','이체':'#573e00','온다':'#0b5a63','block':'#363636'
 };
-var CH_ON = {'네이버':'on-n','부킹닷컴':'on-b','에어비앤비':'on-a','이체':'on-d'};
+var CH_ON = {'네이버':'on-n','부킹닷컴':'on-b','에어비앤비':'on-a','이체':'on-d','온다':'on-o'};
 var DOW   = ['일','월','화','수','목','금','토'];
 
 // ── 상태 ─────────────────────────────────────────────────────────────────────
@@ -1381,7 +1382,7 @@ function refreshDayPanel(){
 }
 
 function renderStats(){
-  var channels = ['네이버','부킹닷컴','에어비앤비','이체'];
+  var channels = ['네이버','부킹닷컴','에어비앤비','온다','이체'];
   var nights   = {};
   var chIncome = {};
   channels.forEach(function(ch){ nights[ch]={'1층':0,'2층':0}; chIncome[ch]=0; });
