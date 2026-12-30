@@ -133,6 +133,46 @@ function dashAnswer(id, title, answer, cb){
     call('PATCH', '/rest/v1/dash_refresh?id=eq.1', {requested_at: new Date().toISOString()}, function(){});
   }, false, 'resolution=merge-duplicates,return=minimal');
 }
+// "Run again" on a routine row: leave a mark, then tell the row how far the run has come.
+// The database clock stamps the press, so the phone's clock does not matter.
+function dashRun(id, cb){
+  id = String(id).replace(/[^a-z0-9-]/g, '');
+  var path = '/rest/v1/dash_runs?id=eq.' + id, before = LAST, t0 = Date.now();
+  call('PATCH', path, {requested_at: new Date().toISOString()}, function(st){
+    if(st < 200 || st > 299){ cb('fail', '알리지 못했습니다 (' + st + ')'); return; }
+    cb('wait', '노트북에 알렸습니다. 받기를 기다리는 중…');
+    var asked = 0;
+    (function wait(){
+      setTimeout(function(){
+        call('GET', path + '&select=requested_at,started_at,done_at,note', null, function(s2, rows){
+          var r = (s2 === 200 && rows.length) ? rows[0] : null, min = (Date.now() - t0) / 60000;
+          if(r){
+            var req = Date.parse(r.requested_at) || 0, sta = Date.parse(r.started_at) || 0, don = Date.parse(r.done_at) || 0;
+            if(!asked) asked = req;
+            if(don >= asked){ cb('done', r.note || '끝났습니다'); runRefill(before); return; }
+            if(sta >= asked){ cb('wait', r.note || '돌리는 중…'); }
+            else if(min > 3){ cb('fail', '노트북이 3분 넘게 받지 않습니다. 노트북이 켜져 있는지 봐 주세요.'); return; }
+          }
+          if(min > 40){ cb('fail', '40분이 넘어 기다리기를 멈춥니다.'); return; }
+          wait();
+        });
+      }, 5000);
+    })();
+  });
+}
+// after a finished run the filling computer fills the screen again; show it when it has
+function runRefill(before){
+  var t0 = Date.now();
+  (function wait(){
+    if(Date.now() - t0 > 120000) return;
+    setTimeout(function(){
+      call('GET', '/rest/v1/dash_pages?id=eq.main&select=updated_at', null, function(st, rows){
+        var u = (st === 200 && rows.length) ? (Date.parse(rows[0].updated_at) || 0) : 0;
+        if(u > before && !BUSY) load(false); else wait();
+      });
+    }, 5000);
+  })();
+}
 function setMsg(t){ document.getElementById('when').textContent = t; }
 function doneUpdate(){ BUSY = false; var b = document.getElementById('upd'); b.disabled = false; b.textContent = '업데이트'; }
 // The button leaves a mark in the ledger; the filling computer sees it and fills the screen again.
