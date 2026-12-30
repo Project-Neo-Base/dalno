@@ -631,8 +631,8 @@ textarea.fi{ resize:none; min-height:50px; }
 <div class="legend">
   <div class="leg"><div class="leg-dot" style="background:#016030"></div>네이버</div>
   <div class="leg"><div class="leg-dot" style="background:#0f3070"></div>부킹닷컴</div>
-  <div class="leg"><div class="leg-dot" style="background:#573e00"></div>이체</div>
   <div class="leg"><div class="leg-dot" style="background:#0b5a63"></div>온다</div>
+  <div class="leg"><div class="leg-dot" style="background:#573e00"></div>이체</div>
   <div class="leg"><div class="leg-dot" style="background:#363636"></div>차단</div>
 </div>
 
@@ -670,7 +670,7 @@ textarea.fi{ resize:none; min-height:50px; }
       <span>📋 예약 붙여넣기</span>
       <button class="sh-close" onclick="closeOv('ov-paste')">✕</button>
     </div>
-    <p style="font-size:12px;color:#888;margin:0 0 10px">에어비앤비·부킹닷컴·네이버 예약 확인 문자나 이메일 내용을 통째로 붙여넣으세요.</p>
+    <p style="font-size:12px;color:#888;margin:0 0 10px">부킹닷컴·네이버 예약 확인 문자나 이메일 내용을 통째로 붙여넣으세요.</p>
     <textarea class="paste-textarea" id="paste-input" placeholder="여기에 붙여넣기..."></textarea>
     <button class="btn-submit" onclick="doParse()" style="margin-bottom:12px">자동 파싱</button>
     <div class="parse-preview" id="parse-preview">
@@ -721,20 +721,6 @@ textarea.fi{ resize:none; min-height:50px; }
         <button class="cfg-file-btn" onclick="openIcalUrl('booking-2')" title="새 탭에서 열기">🔗</button>
         <button class="cfg-file-btn" onclick="importIcalUrl('부킹닷컴','2층')">URL</button>
         <label class="cfg-file-btn" title="파일로 가져오기" style="cursor:pointer">📂<input type="file" accept=".ics" style="display:none" onchange="importIcalFile(event,'부킹닷컴','2층')"></label>
-      </div>
-      <div class="cfg-url-row">
-        <span class="cfg-ch" style="background:#821a2c;white-space:nowrap">에어비 1층</span>
-        <input class="cfg-url-input" id="url-airbnb-1" placeholder="iCal 주소 붙여넣기" type="url">
-        <button class="cfg-file-btn" onclick="openIcalUrl('airbnb-1')" title="새 탭에서 열기">🔗</button>
-        <button class="cfg-file-btn" onclick="importIcalUrl('에어비앤비','1층')">URL</button>
-        <label class="cfg-file-btn" title="파일로 가져오기" style="cursor:pointer">📂<input type="file" accept=".ics" style="display:none" onchange="importIcalFile(event,'에어비앤비','1층')"></label>
-      </div>
-      <div class="cfg-url-row">
-        <span class="cfg-ch" style="background:#821a2c;white-space:nowrap">에어비 2층</span>
-        <input class="cfg-url-input" id="url-airbnb-2" placeholder="iCal 주소 붙여넣기" type="url">
-        <button class="cfg-file-btn" onclick="openIcalUrl('airbnb-2')" title="새 탭에서 열기">🔗</button>
-        <button class="cfg-file-btn" onclick="importIcalUrl('에어비앤비','2층')">URL</button>
-        <label class="cfg-file-btn" title="파일로 가져오기" style="cursor:pointer">📂<input type="file" accept=".ics" style="display:none" onchange="importIcalFile(event,'에어비앤비','2층')"></label>
       </div>
       <div class="cfg-import-status" id="cfg-status"></div>
     </div>
@@ -941,9 +927,9 @@ var DOW   = ['일','월','화','수','목','금','토'];
 // ── 상태 ─────────────────────────────────────────────────────────────────────
 var _today = new Date();
 var yr = _today.getFullYear(), mo = _today.getMonth()+1, selDate = null, calFullH = 0, editingId = null;
-var icalUrls = {'booking-1':'','booking-2':'','airbnb-1':'','airbnb-2':''};
+var icalUrls = {'booking-1':'','booking-2':''};
 try{ var _u=JSON.parse(localStorage.getItem('dalno_ical')||'{}');
-  ['booking-1','booking-2','airbnb-1','airbnb-2'].forEach(function(k){ icalUrls[k]=_u[k]||''; });
+  ['booking-1','booking-2'].forEach(function(k){ icalUrls[k]=_u[k]||''; });
 }catch(e){}
 var lastUpdated = null;
 var autoRefreshTimer = null;
@@ -1780,10 +1766,10 @@ function clearAllData(){
     localStorage.removeItem('dalno_ical');
     // 메모리 초기화
     data = [];
-    icalUrls = {'booking-1':'','booking-2':'','airbnb-1':'','airbnb-2':''};
+    icalUrls = {'booking-1':'','booking-2':''};
     if(autoRefreshTimer){ clearInterval(autoRefreshTimer); autoRefreshTimer=null; }
     // 입력칸 비우기
-    ['booking-1','booking-2','airbnb-1','airbnb-2'].forEach(function(k){
+    ['booking-1','booking-2'].forEach(function(k){
       var el=document.getElementById('url-'+k); if(el) el.value='';
     });
     render(); renderStats();
@@ -1828,7 +1814,7 @@ function alertSyncFailure(reason){
   setTimeout(function(){
     alert('⚠ Gist 동기화 실패 (' + reason + ')\n\n' +
           '예약 변경이 Gist에 반영되지 않았습니다.\n' +
-          'OTA(에어비/부킹)는 옛날 데이터를 계속 봅니다.\n\n' +
+          '부킹닷컴은 옛날 데이터를 계속 봅니다.\n\n' +
           '설정에서 GitHub 토큰을 다시 확인해주세요.');
   }, 100);
 }
@@ -2180,7 +2166,7 @@ function doParse(){
   }
 
   if(!r.channel){
-    errEl.textContent = '플랫폼을 인식하지 못했어요. 에어비앤비·부킹닷컴·네이버 예약 내용인지 확인해주세요.';
+    errEl.textContent = '플랫폼을 인식하지 못했어요. 부킹닷컴·네이버 예약 내용인지 확인해주세요.';
     errEl.style.display = 'block';
     return;
   }
@@ -2312,7 +2298,7 @@ function openIcalUrl(key){
 }
 
 function importIcalUrl(channel, room, silent){
-  var prefix  = channel==='부킹닷컴' ? 'booking' : 'airbnb';
+  var prefix  = 'booking';
   var suffix  = room==='2층' ? '2' : '1';
   var inputId = 'url-'+prefix+'-'+suffix;
   var urlKey  = prefix+'-'+suffix;
@@ -2330,7 +2316,7 @@ function importIcalUrl(channel, room, silent){
   if(st && !silent){ st.style.color='#888'; st.textContent='연결 시도 중 (1/5)...'; }
   function tryFetch(urls, idx){
     if(idx >= urls.length){
-      if(st){ st.style.color='#cf6679'; st.textContent='가져오기 실패 (5개 경로 모두 차단). Airbnb 앱에서 URL을 새로 복사해주세요.'; }
+      if(st){ st.style.color='#cf6679'; st.textContent='가져오기 실패 (5개 경로 모두 차단). 부킹닷컴에서 URL을 새로 복사해주세요.'; }
       return;
     }
     if(st && !silent){ st.style.color='#888'; st.textContent='연결 시도 중 ('+(idx+1)+'/5) '+proxyNames[idx]+'...'; }
@@ -2360,8 +2346,6 @@ function updateLastTime(){
 function autoRefreshAll(){
   // 동시 요청 시 race condition 방지 — 4초 간격으로 순차 실행
   var delay = 0;
-  if(icalUrls['airbnb-1'])  { setTimeout(function(){ importIcalUrl('에어비앤비','1층',true); }, delay); delay+=4000; }
-  if(icalUrls['airbnb-2'])  { setTimeout(function(){ importIcalUrl('에어비앤비','2층',true); }, delay); delay+=4000; }
   if(icalUrls['booking-1']) { setTimeout(function(){ importIcalUrl('부킹닷컴','1층',true);   }, delay); delay+=4000; }
   if(icalUrls['booking-2']) { setTimeout(function(){ importIcalUrl('부킹닷컴','2층',true);   }, delay); }
 }
@@ -2414,7 +2398,7 @@ function fmtD(d){
   function init(){
     render(); initSwipe(); renderStats();
     // 저장된 URL 복원
-    ['booking-1','booking-2','airbnb-1','airbnb-2'].forEach(function(k){
+    ['booking-1','booking-2'].forEach(function(k){
       if(icalUrls[k]){ var e=document.getElementById('url-'+k); if(e) e.value=icalUrls[k]; }
     });
     // Gist 설정 복원
@@ -2426,7 +2410,7 @@ function fmtD(d){
     // 시작 시 Gist 토큰 유효성 1회 검증 (실패 시 우상단 빨간 점 + alert)
     validateGistOnLoad();
     // URL 있으면 시작 시 즉시 fetch + 30분 자동 갱신
-    if(icalUrls['booking-1']||icalUrls['booking-2']||icalUrls['airbnb-1']||icalUrls['airbnb-2']){
+    if(icalUrls['booking-1']||icalUrls['booking-2']){
       autoRefreshAll();
       startAutoRefresh();
     }
